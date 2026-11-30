@@ -8,6 +8,7 @@ import NommoKit
 //   nommoctl split <r g b> <r g b> [seconds]  left colour then right colour
 //   nommoctl effect <spectrum|breathing> [seconds]
 //   nommoctl eq-preset <game|music|movie|custom>
+//   nommoctl eq-cinematic                     the Cinematic curve, through the Custom preset
 //   nommoctl eq <b1> ... <b10>                raw band values (12 = flat)
 //   nommoctl movie [seconds] [intensity] [smoothness]
 //                                             speakers extend the screen (falls back to the soundtrack)
@@ -18,7 +19,7 @@ func fail(_ message: String) -> Never {
 }
 
 func usage() -> Never {
-    fail("usage: nommoctl info | brightness N | color R G B [secs] | split R G B R G B [secs] | effect spectrum|breathing [secs] | eq-preset NAME | eq-music STYLE | eq b1..b10 | movie [secs] [intensity] [smoothness]")
+    fail("usage: nommoctl info | brightness N | color R G B [secs] | split R G B R G B [secs] | effect spectrum|breathing [secs] | eq-preset NAME | eq-music STYLE | eq-cinematic | eq b1..b10 | movie [secs] [intensity] [smoothness]")
 }
 
 func byte(_ s: String) -> UInt8 {
@@ -92,6 +93,9 @@ func run() async throws {
         }
         try await device.setMusicGenre(genre)
         print("music style \(genre.title); bands now \(try await device.eqBands())")
+    case "eq-cinematic":
+        try await device.setCinematic()
+        print("cinematic; bands now \(try await device.eqBands())")
     case "eq":
         guard rest.count == EQ.bandCount else { usage() }
         try await device.setEQBands(rest.map(byte))

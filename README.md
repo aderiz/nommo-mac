@@ -31,8 +31,9 @@ what Synapse sends them. See [docs/PROTOCOL.md](docs/PROTOCOL.md) if you are int
 - **Lighting.** Solid colours (a different one per speaker if you like), a two-colour Breathe, Spectrum, a Music
   mode that makes the lights follow whatever is playing, and a **Movie** mode that extends the picture on your screen
   into the room. Brightness control.
-- **Equaliser.** The speaker's built-in presets (Game, Music, Movie), a choice of music styles under Music, and a
-  ten-band Custom EQ that runs on the speaker itself, with named profiles you can save and switch between.
+- **Equaliser.** The speaker's built-in presets (Game, Music, Movie), a choice of music styles under Music, a
+  **Cinematic** curve for films, and a ten-band Custom EQ that runs on the speaker itself, with named profiles you can
+  save and switch between.
 - **Spatial audio.** An original stereo effect for two close speakers: crosstalk cancellation that makes the sound
   reach past the speakers, or a simple widener. This is **not THX**; see [below](#spatial-audio-and-thx).
 - **Lives in the menu bar.** Optional launch at login. A `nommoctl` command-line tool is included too.
@@ -95,6 +96,10 @@ Click the menu-bar icon.
   Latin, Loudness, Lounge, Piano, Pop, R&B, Rock, Small speakers, Spoken word, Treble booster, Treble reducer and
   Vocal booster. Choose one to play its curve instead, and **Edit as Custom** to start from it. The styles are my own starting points, not tuned against a reference. Each is written to the speaker as its
   Custom curve, so your own Custom curve is kept in the app and put back when you choose Custom.
+  **Cinematic** is Nommo's own curve for films: more weight in the bass, a little less boxiness in the low mids and a
+  lift for dialogue. It is not the speaker's Movie preset and has nothing to do with Movie lighting. It works the
+  same way as a music style (**Edit as Custom** starts from it, and your own Custom curve is put back when you
+  choose Custom), and it leaves Spatial audio as it is.
 - **Space.** Turn spatial audio on and choose **Immersive** (crosstalk cancellation) or **Widen**. Sit centred in front
   of the speakers for Immersive.
 
@@ -135,6 +140,7 @@ nommoctl color 255 0 128 10        # hold a colour for 10 seconds
 nommoctl effect spectrum 15
 nommoctl brightness 128
 nommoctl eq-music rock             # play a Music style through the Custom EQ
+nommoctl eq-cinematic              # play the Cinematic curve through the Custom EQ
 nommoctl movie 60                  # follow the screen for a minute (needs Screen Recording)
 ```
 
@@ -187,6 +193,11 @@ using the *device report* template and say what worked. Even "nothing happened" 
   not copied from any player), kept modest because the speaker is compact and the dB span of its bands has not been
   checked by ear. A style plays through the
   speaker's Custom preset, so the speaker's own Custom curve is replaced while one is active.
+- **Cinematic is untested by ear too.** It is a whole-dB curve of at most 4 dB: about +4 dB at 62 Hz and +3 dB at
+  125 Hz, a 1 dB cut at 250 Hz, and a lift of 2 dB at 1 kHz and at 4 kHz for dialogue. 31 Hz is left flat because Razer
+  rates the system from 40 Hz, and 2 kHz is kept near flat because Immersive spatial audio already raises centred
+  sound there (about 5 dB at Amount 0.5 in the app's own filter, measured in a test, not at your ears). Like a music
+  style it plays through the Custom preset, so the speaker's own Custom curve is replaced while it is active.
 - **Not tested over a power cycle:** whether the speaker remembers a custom EQ curve after it is switched off.
 
 ### Movie mode: what to expect

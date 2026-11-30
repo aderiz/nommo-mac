@@ -19,8 +19,9 @@ public final class AppStore {
     private(set) var observedRight = RGB.black
     /// The EQ preset the speaker reports as active; nil until known.
     private(set) var activePreset: EQPreset?
-    /// True while the speaker's band registers hold a music style's curve rather than the user's own Custom curve.
-    private(set) var bandsHoldMusicGenre = false
+    /// The curve of ours (a music style, or Cinematic) the speaker's band registers hold, instead of the user's own
+    /// Custom curve. nil when they hold the Custom curve.
+    private(set) var heldCurve: HeldCurve?
     /// Set when spatial audio could not start (permission denied, speaker output missing, …).
     private(set) var spatialProblem: String?
     /// Set when Music or Movie lighting could not listen to system audio.
@@ -56,12 +57,12 @@ public final class AppStore {
     init(
         preview settings: Settings, status: Status = .connected(serial: "000000000000000"), preset: EQPreset? = .custom,
         movie: (source: MovieSource?, problem: String?, needsPermission: Bool) = (.picture, nil, false),
-        playingMusicGenre: Bool = false
+        holding: HeldCurve? = nil
     ) {
         self.settings = settings
         self.status = status
         self.activePreset = preset
-        self.bandsHoldMusicGenre = playingMusicGenre
+        self.heldCurve = holding
         self.isPreview = true
         launchAtLogin = false
         loginNeedsApproval = false
@@ -74,15 +75,23 @@ public final class AppStore {
 
     /// True while a music style (not the speaker's own Music tuning) is what you hear.
     var musicGenreLive: Bool {
-        bandsHoldMusicGenre && activePreset == .custom && settings.musicGenre != .standard
+        heldCurve == .musicGenre && activePreset == .custom && settings.musicGenre != .standard
+    }
+
+    /// True while Cinematic is what you hear.
+    var cinematicLive: Bool {
+        heldCurve == .cinematic && activePreset == .custom
     }
 
     /// The style the speaker is playing under Music; `.standard` when it is on its own tuning.
     var shownGenre: MusicGenre { musicGenreLive ? settings.musicGenre : .standard }
 
-    /// The preset the interface shows as chosen. A music style runs through the speaker's Custom EQ but belongs
-    /// under Music.
-    var shownPreset: EQPreset? { musicGenreLive ? .music : activePreset }
+    /// The mode the interface shows as chosen. A music style runs through the speaker's Custom EQ but belongs under
+    /// Music, and Cinematic is its own mode.
+    var shownMode: SoundMode? {
+        if cinematicLive { return .cinematic }
+        return musicGenreLive ? .music : activePreset.map(SoundMode.init)
+    }
 
     /// Colours to show on the stage, or nil when the speakers run their own cycle and we can't know them.
     var stageColors: (left: RGB, right: RGB)? {
@@ -299,17 +308,19 @@ public final class AppStore {
         }
     }
 
-    /// Takes the speaker's own EQ state as the truth. Bands that hold a music style's curve aren't the user's Custom
-    /// curve, so the one saved here is kept.
+    /// Takes the speaker's own EQ state as the truth. Bands that hold a music style's curve, or Cinematic, aren't the
+    /// user's Custom curve, so the one saved here is kept.
     private func adoptEQ(preset: EQPreset?, bands: [UInt8]) {
         if let style = MusicGenre.matching(rawBands: bands) {
-            bandsHoldMusicGenre = true
+            heldCurve = .musicGenre
             if preset == .custom {
                 settings.musicGenre = style
                 settings.save()
             }
+        } else if Cinematic.matches(rawBands: bands) {
+            heldCurve = .cinematic
         } else {
-            bandsHoldMusicGenre = false
+            heldCurve = nil
             settings.eqDecibels = bands.map(EQ.decibels(fromRaw:))
         }
         activePreset = preset
@@ -325,6 +336,11 @@ public final class AppStore {
         return false
     }
 
+    /// Handles a choice in the Sound tab's picker.
+    func selectMode(_ mode: SoundMode) {
+        if let preset = mode.preset { selectPreset(preset) } else { selectCinematic() }
+    }
+
     func selectPreset(_ preset: EQPreset) {
         guard let device else { return }
         queueEQ { [self] in
@@ -333,7 +349,7 @@ public final class AppStore {
                 let genre = settings.musicGenre
                 if await retrying({ try await device.setMusicGenre(genre) }) {
                     activePreset = .custom
-                    bandsHoldMusicGenre = true
+                    heldCurve = .musicGenre
                 } else if let bands = try? await device.eqBands() {
                     // A write failed part-way: show what the speaker really has rather than what was asked for.
                     adoptEQ(preset: try? await device.eqPreset(), bands: bands)
@@ -343,11 +359,11 @@ public final class AppStore {
             try? await device.setEQPreset(preset)
             activePreset = (try? await device.eqPreset()) ?? preset
             guard activePreset == .custom else { return }
-            if bandsHoldMusicGenre {
-                // The bands still hold a music style's curve: put the user's own Custom curve back.
+            if heldCurve != nil {
+                // The bands still hold a music style's or Cinematic's curve: put the user's own Custom curve back.
                 let raw = settings.eqDecibels.map(EQ.raw(fromDecibels:))
                 if await retrying({ try await device.setEQBands(raw) }) {
-                    bandsHoldMusicGenre = false
+                    heldCurve = nil
                 } else if let bands = try? await device.eqBands() {
                     adoptEQ(preset: try? await device.eqPreset(), bands: bands)
                 }
@@ -375,7 +391,34 @@ public final class AppStore {
         settings.eqDecibels = curve
         settings.activeEQProfile = nil
         settings.save()
-        bandsHoldMusicGenre = false
+        heldCurve = nil
+    }
+
+    /// Plays Cinematic: its curve through the Custom preset. The user's own Custom curve stays saved here and comes
+    /// back when they choose Custom again. Spatial audio is a separate choice and is left as it is.
+    func selectCinematic() {
+        guard let device, !cinematicLive else { return }
+        queueEQ { [self] in
+            if await retrying({ try await device.setCinematic() }) {
+                activePreset = .custom
+                heldCurve = .cinematic
+            } else if let bands = try? await device.eqBands() {
+                // A write failed part-way: show what the speaker really has rather than what was asked for.
+                adoptEQ(preset: try? await device.eqPreset(), bands: bands)
+            }
+        }
+    }
+
+    /// Starts the Custom EQ from Cinematic's curve. The speaker already holds it, so nothing is sent.
+    func editCinematicAsCustom() {
+        guard cinematicLive else {
+            selectPreset(.custom)
+            return
+        }
+        settings.eqDecibels = Cinematic.decibels
+        settings.activeEQProfile = nil
+        settings.save()
+        heldCurve = nil
     }
 
     /// Called only when the user drags a band, never when values are read back from the speaker.
@@ -453,7 +496,7 @@ public final class AppStore {
             }
             let raw = settings.eqDecibels.map(EQ.raw(fromDecibels:))
             try? await device.setEQBands(raw)
-            bandsHoldMusicGenre = false
+            heldCurve = nil
         }
     }
 

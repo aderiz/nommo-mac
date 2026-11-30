@@ -420,18 +420,32 @@ private struct SoundPanel: View {
     @State private var activeBand: Int?
     @Environment(\.accent) private var accent
 
-    private var isCustom: Bool { store.shownPreset == .custom }
-    private var isMusic: Bool { store.shownPreset == .music }
+    private var isCustom: Bool { store.shownMode == .custom }
+    private var isMusic: Bool { store.shownMode == .music }
+    private var isCinematic: Bool { store.shownMode == .cinematic }
 
-    private var preset: Binding<EQPreset?> {
-        Binding(get: { store.shownPreset }, set: { if let p = $0 { store.selectPreset(p) } })
+    private var mode: Binding<SoundMode?> {
+        Binding(get: { store.shownMode }, set: { if let m = $0 { store.selectMode(m) } })
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            PillPicker(options: EQPreset.allCases, title: \.title, selection: preset)
+            PillPicker(options: SoundMode.allCases, title: \.title, selection: mode)
 
-            if isCustom {
+            if isCinematic {
+                HStack {
+                    Text("Bass weight, clear dialogue")
+                        .font(Theme.label).foregroundStyle(Theme.text)
+                    Spacer()
+                    QuietButton(title: "Edit as Custom", systemImage: "slider.vertical.3") { store.editCinematicAsCustom() }
+                }
+                // Cinematic's curve is ours, so it can be drawn; it just isn't editable until it becomes Custom.
+                EQCurve(values: Cinematic.decibels, editable: false, activeBand: .constant(nil), onChange: { _, _ in })
+                    .frame(height: 148)
+                Text("Not the speaker's Movie preset, and not Movie lighting.")
+                    .font(Theme.caption).foregroundStyle(Theme.dim)
+                    .lineLimit(1)
+            } else if isCustom {
                 HStack {
                     ProfileChip(store: store)
                     Spacer()

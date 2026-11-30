@@ -124,6 +124,28 @@ public enum MusicGenre: String, CaseIterable, Codable, Sendable, Identifiable {
     }
 }
 
+/// Nommo's own tuning for films. Like a music style it is a ten-band curve played through the Custom EQ, so it is
+/// not the speaker's built-in Movie preset, which can be selected but not read or written.
+///
+/// A reasoned starting point, not something tuned by ear. Whole dB, at most 6, like the music styles:
+/// - 31 Hz is left flat: Razer rates the system from 40 Hz, so a lift there only spends headroom.
+/// - 62 and 125 Hz carry the weight of effects and score, and 250 Hz is eased back so that weight doesn't turn boxy.
+/// - Dialogue gets its lift at 1 kHz and 4 kHz. 2 kHz stays near flat on purpose: Immersive spatial audio already
+///   raises centred sound there (measured +5 dB at Amount 0.5), so a lift of our own would stack on it.
+/// - 8 kHz is left alone to keep sibilance in check over a long film, with a touch of air at 16 kHz.
+public enum Cinematic {
+    public static let title = "Cinematic"
+
+    /// 31, 62, 125, 250, 500, 1k, 2k, 4k, 8k, 16k Hz.
+    public static let decibels: [Double] = [0, 4, 3, -1, 0, 2, 1, 2, 0, 1]
+
+    /// The curve as the raw values the speaker takes.
+    public static var rawBands: [UInt8] { decibels.map(EQ.raw(fromDecibels:)) }
+
+    /// True when the speaker's bands hold exactly this curve.
+    public static func matches(rawBands bands: [UInt8]) -> Bool { bands == rawBands }
+}
+
 /// A named Custom EQ curve, in dB per band (-12...12).
 public struct EQProfile: Codable, Equatable, Identifiable, Sendable {
     public var id: UUID

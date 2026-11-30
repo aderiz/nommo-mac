@@ -85,8 +85,9 @@ public enum SnapshotRenderer {
             ("light-breathe", AppStore(preview: breathe), .light),
             ("sound-custom", AppStore(preview: eq), .sound),
             ("sound-preset", AppStore(preview: eq, preset: .music), .sound),
-            ("sound-music-rock", AppStore(preview: rock, preset: .custom, playingMusicGenre: true), .sound),
-            ("sound-music-treble", AppStore(preview: treble, preset: .custom, playingMusicGenre: true), .sound),
+            ("sound-music-rock", AppStore(preview: rock, preset: .custom, holding: .musicGenre), .sound),
+            ("sound-music-treble", AppStore(preview: treble, preset: .custom, holding: .musicGenre), .sound),
+            ("sound-cinematic", AppStore(preview: eq, preset: .custom, holding: .cinematic), .sound),
             ("space", AppStore(preview: space), .space),
             ("offline", AppStore(preview: Settings(), status: .unavailable("Nommo V2 Pro not found")), .light),
         ]

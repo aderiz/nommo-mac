@@ -114,6 +114,78 @@ struct MusicGenreTests {
     }
 }
 
+@Suite("Cinematic")
+struct CinematicTests {
+    private let bands = Dictionary(uniqueKeysWithValues: EQ.frequencies.enumerated().map { ($1, Cinematic.decibels[$0]) })
+
+    @Test func isATenBandCurveInWholeDecibelsWithinTheStylesConvention() {
+        #expect(Cinematic.decibels.count == EQ.bandCount)
+        #expect(Cinematic.decibels.allSatisfy { $0 == $0.rounded() })
+        #expect(Cinematic.decibels.allSatisfy { abs($0) <= 6 })
+    }
+
+    @Test func mapsToTheSpeakersScale() {
+        #expect(Cinematic.rawBands == Cinematic.decibels.map { UInt8(Int(EQ.flatRaw) + Int($0)) })
+        #expect(Cinematic.rawBands.map(EQ.decibels(fromRaw:)) == Cinematic.decibels)
+    }
+
+    @Test func cannotBeMistakenForFlatOrAMusicStyle() throws {
+        // Reconnect recognises curves from the speaker's bands, so a clash would show the wrong mode, or overwrite
+        // the user's own Custom curve with ours.
+        #expect(Cinematic.decibels != Array(repeating: 0, count: EQ.bandCount))
+        #expect(MusicGenre.matching(rawBands: Cinematic.rawBands) == nil)
+        for genre in MusicGenre.allCases {
+            #expect(genre.decibels != Cinematic.decibels, "\(genre.title)")
+        }
+    }
+
+    @Test func isRecognisedFromTheSpeakersBandsAndNothingElseIs() throws {
+        #expect(Cinematic.matches(rawBands: Cinematic.rawBands))
+        #expect(!Cinematic.matches(rawBands: Array(repeating: EQ.flatRaw, count: EQ.bandCount)))
+        for genre in MusicGenre.allCases {
+            #expect(!Cinematic.matches(rawBands: genre.rawBands ?? []), "\(genre.title)")
+        }
+    }
+
+    @Test func givesBassWeightWithoutSpendingHeadroomBelowTheSpeakersRange() throws {
+        // Razer rates the system from 40 Hz, so 31 Hz stays flat; the weight is at 62 and 125 Hz.
+        #expect(try #require(bands[31]) == 0)
+        #expect(try #require(bands[62]) >= 2)
+        #expect(try #require(bands[125]) >= 2)
+        #expect(try #require(bands[250]) <= 0, "the low mids are eased back so the weight doesn't turn boxy")
+    }
+
+    @Test func liftsDialogueAtOneAndFourKilohertzButLeavesTwoNearFlat() throws {
+        #expect(try #require(bands[1000]) >= 1)
+        #expect(try #require(bands[4000]) >= 1)
+        // Immersive spatial audio already raises centred sound around 2 kHz (see the next test), so no lift of ours there.
+        #expect((0 ... 1).contains(try #require(bands[2000])))
+    }
+
+    @Test func immersiveRaisesCentredSoundAroundTwoKilohertz() {
+        // The reason the curve keeps 2 kHz near flat. Run the spatial chain as `SpatialProcessor` does, at Amount 0.5,
+        // on a centred (mono) 2 kHz tone, the way dialogue sits in a mix.
+        let rate = 48000.0
+        var canceller = CrosstalkCanceller(sampleRate: rate)
+        var widener = StereoWidener(sampleRate: rate)
+        canceller.strength = 0.5
+        widener.width = 1 + 0.5 * 0.5
+        var sum = 0.0
+        var count = 0
+        for i in 0 ..< Int(rate) {
+            let s = Float(0.05 * sin(2 * Double.pi * 2000 * Double(i) / rate))
+            let canceled = canceller.process(s, s)
+            let out = widener.process(canceled.left, canceled.right)
+            if i >= Int(rate * 0.4) {
+                sum += Double(out.left * out.left)
+                count += 1
+            }
+        }
+        let gain = 20 * log10((sum / Double(count)).squareRoot() / (0.05 / 2.0.squareRoot()))
+        #expect(gain > 3 && gain < 7, "measured \(gain) dB")
+    }
+}
+
 @Suite("Lighting effects")
 struct EffectTests {
     @Test func solidIsConstant() {

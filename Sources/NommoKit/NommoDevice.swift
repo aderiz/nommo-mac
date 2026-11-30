@@ -153,6 +153,12 @@ public actor NommoDevice {
         try await setEQBands(raw)
     }
 
+    /// Plays the Cinematic curve through the Custom preset. This replaces whatever Custom curve the speaker was holding.
+    public func setCinematic() async throws {
+        try await setEQPreset(.custom)
+        try await setEQBands(Cinematic.rawBands)
+    }
+
     public func eqBands() async throws -> [UInt8] {
         let data = try await query(0x08, 0x84)
         return Array(data[1 ... EQ.bandCount])
